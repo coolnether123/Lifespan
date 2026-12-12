@@ -105,6 +105,9 @@ namespace Lifespan
                         return true; 
                     }
 
+                    if (jobType == "Job" && new_job.type == "drink_water" && Manager.CanMove(member))
+                        return true;
+
                     if (!Manager.CanDoJobs(member))
                     {
                         // Log.Debug($"Blocked job {jobType} for child {member.firstName}.");

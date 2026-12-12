@@ -100,6 +100,44 @@ namespace Lifespan.Tests
             Assert.AreEqual(ChildStage.Elder, _manager.GetStageForAgeYears(60));
         }
 
+        [TestCase(3, "drink_water", false, true)]
+        [TestCase(0, "drink_water", false, false)]
+        [TestCase(3, "repair", false, false)]
+        [TestCase(3, "drink_water", true, false)]
+        public void JobQueuePrefix_RespectsChildMobilityAndDeparture(int ageYears, string action, bool departing, bool allowed)
+        {
+            var tracker = (AgeTracker)typeof(ChildDevelopmentManager)
+                .GetField("_ageTracker", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(_manager);
+            tracker.LoadAgeData();
+            var member = CreateMember(ageYears * 52);
+            typeof(UnityEngine.Object).GetField("m_CachedPtr", BindingFlags.NonPublic | BindingFlags.Instance)
+                .SetValue(member, new System.IntPtr(1));
+            tracker.SetAgeWeeks(member, ageYears * 52);
+            member.job_queue = new JobQueue(2);
+            if (departing)
+                member.job_queue.AddJob(CreateJob(member, "go_to_location"));
+
+            var previousManager = ChildCapabilityPatches.Manager;
+            ChildCapabilityPatches.Manager = _manager;
+            try
+            {
+                Assert.AreEqual(allowed, ChildCapabilityPatches.JobQueuePatch.Prefix(member.job_queue, CreateJob(member, action)));
+            }
+            finally
+            {
+                ChildCapabilityPatches.Manager = previousManager;
+            }
+        }
+
+        private static Job CreateJob(FamilyMember member, string action)
+        {
+            var job = (Job)FormatterServices.GetUninitializedObject(typeof(Job));
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            typeof(Job).GetField("type", fields).SetValue(job, action);
+            typeof(Job).GetField("character", fields).SetValue(job, member);
+            return job;
+        }
+
         [Test]
         public void PreHydration_UsesVanillaChildFlagForCapabilities()
         {
