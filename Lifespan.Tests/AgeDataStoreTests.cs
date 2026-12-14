@@ -44,6 +44,49 @@ namespace Lifespan.Tests
         }
 
         [Test]
+        public void ImportsCompleteEmbeddedRecord()
+        {
+            _currentNativeSave = NativeSave(@"{
+                ""ages"":[{""id"":2,""weeks"":520}],
+                ""externalAges"":[{""id"":3,""weeks"":780}],
+                ""deathAges"":[{""id"":4,""weeks"":3200}],
+                ""deathDays"":[{""id"":4,""weeks"":70}],
+                ""illnesses"":[{""id"":2,""illnessIds"":[""flu""]}],
+                ""greyProfiles"":[{""id"":2,""profile"":{""OriginalColor"":[0.5],""StartAgeWeeks"":2100}}],
+                ""developmentGenes"":[{""id"":2,""gene"":{""PreAdultPotential"":7}}],
+                ""onsetData"":[{""id"":2,""onsetWeeks"":[{""key"":""flu"",""value"":506}]}],
+                ""triggeredMilestones"":[{""id"":2,""keys"":[""school""]}],
+                ""lastBirthdays"":[{""id"":2,""year"":10}],
+                ""dialogueHistory"":[{""key"":""birthday"",""hashes"":[42]}],
+                ""pendingDeaths"":[{""id"":5,""reason"":""age"",""targetDay"":85,""surge"":true,
+                    ""remainingSeconds"":1.5,""radioConfirmed"":true}],
+                ""lastProcessedAgingWeek"":11
+            }".Replace("\r", "").Replace("\n", ""));
+            _lifecycle.RestoreAfterLoad(null);
+            var data = _store.Load();
+            Assert.AreEqual(520, data.familyMemberAges[2]);
+            Assert.AreEqual(780, data.externalCharacterAges[3]);
+            Assert.AreEqual(3200, data.deceasedDeathAges[4]);
+            Assert.AreEqual(70, data.deceasedDeathDays[4]);
+            Assert.Contains("flu", data.elderIllnesses[2]);
+            Assert.AreEqual(0.5f, data.greyProfiles[2].OriginalColor[0]);
+            Assert.AreEqual(2100, data.greyProfiles[2].StartAgeWeeks);
+            Assert.AreEqual(7, data.developmentGenes[2].PreAdultPotential);
+            Assert.AreEqual(506, data.onsetTiming[2]["flu"]);
+            Assert.That(data.triggeredMilestones[2], Does.Contain("school"));
+            Assert.AreEqual(10, data.lastBirthdayYear[2]);
+            Assert.That(data.dialogueHistory["birthday"], Does.Contain(42));
+            var pending = data.pendingDeaths[0];
+            Assert.AreEqual(5, pending.id);
+            Assert.AreEqual("age", pending.reason);
+            Assert.AreEqual(85, pending.targetDay);
+            Assert.IsTrue(pending.surge);
+            Assert.AreEqual(1.5f, pending.remainingSeconds);
+            Assert.IsTrue(pending.radioConfirmed);
+            Assert.AreEqual(11, data.lastProcessedAgingWeek);
+        }
+
+        [Test]
         public void ReloadPrefersSidecarAndAnotherSlotCannotInheritNativeRows()
         {
             _currentNativeSave = NativeSave(Populated);

@@ -109,34 +109,47 @@ namespace Lifespan
                     if (!ManualJson.TryParseObject(item.GetString("value", null), out ages, out error))
                         return;
 
-                    ReadAgeRows(ages.GetArray("ages"), _container.ages);
-                    ReadAgeRows(ages.GetArray("externalAges"), _container.externalAges);
-                    ReadAgeRows(ages.GetArray("deathAges"), _container.deathAges);
-                    if (_container.CanWrite)
+                    // Validate before deserialization so a missing id or weeks cannot become zero.
+                    foreach (string name in new[] { "ages", "externalAges", "deathAges", "deathDays" })
                     {
-                        ReadAgeRows(ages.GetArray("deathDays"), _container.deathDays);
-                        _log.Info("[AgeTracker] Imported native Lifespan age records into the active slot.");
+                        var rows = ages.GetArray(name);
+                        if (rows == null) continue;
+                        for (int i = rows.Items.Count - 1; i >= 0; i--)
+                        {
+                            var row = rows.Items[i].ObjectValue;
+                            if (row == null || row.GetInt("id", -1) < 0 || row.GetInt("weeks", -1) < 0)
+                                rows.Items.RemoveAt(i);
+                        }
+                    }
+
+                    // SMM 2.0 keeps its RegisterModData reader internal. Use the same
+                    // field and dictionary formats, and commit only a complete decode.
+                    var reader = typeof(IModPersistenceLifecycle).Assembly
+                        .GetType("ModAPI.Persistence.PersistenceFieldGraphSerializer")
+                        ?.GetMethod("DeserializeOverwrite", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+                    if (reader == null)
+                    {
+                        _log.Warn("[AgeTracker] SMM persistence reader unavailable for embedded Lifespan data.");
+                        return;
+                    }
+                    var imported = new AgePersistenceContainer(this);
+                    imported.CopyFrom(_container);
+                    try
+                    {
+                        reader.Invoke(null, new object[] { ManualJson.Serialize(ManualJsonValue.Object(ages), false), imported });
+                    }
+                    catch (System.Reflection.TargetInvocationException)
+                    {
+                        _log.Warn("[AgeTracker] Invalid embedded Lifespan record. Keeping existing slot data.");
+                        return;
+                    }
+                    if (imported.CanWrite)
+                    {
+                        _container.CopyFrom(imported);
+                        _log.Info("[AgeTracker] Imported embedded Lifespan records into the active slot.");
                     }
                     return;
                 }
-            }
-        }
-
-        private static void ReadAgeRows(ManualJsonArray rows, List<AgeEntry> target)
-        {
-            if (rows == null)
-                return;
-
-            foreach (ManualJsonValue value in rows.Items)
-            {
-                var row = value.ObjectValue;
-                if (row == null)
-                    continue;
-
-                int id = row.GetInt("id", -1);
-                int weeks = row.GetInt("weeks", -1);
-                if (id >= 0 && weeks >= 0)
-                    target.Add(new AgeEntry { id = id, weeks = weeks });
             }
         }
 

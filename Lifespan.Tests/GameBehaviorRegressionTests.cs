@@ -94,6 +94,34 @@ namespace Lifespan.Tests
             }
         }
 
+        [TestCase(1, false)]
+        [TestCase(2, false)]
+        [TestCase(2, true)]
+        [TestCase(3, true)]
+        [TestCase(4, true)]
+        public void OnlySelectedSoloCapableTravellersCountAsEscorts(int size, bool includeAdult)
+        {
+            _tracker.LoadAgeData();
+            var party = new List<FamilyMember>();
+            for (int i = 0; i <= size; i++)
+            {
+                var member = Character<FamilyMember>();
+                Set(member, typeof(FamilyMember), "familyId", i + 1);
+                bool adult = i == size || (includeAdult && i == size - 1);
+                _tracker.SetAgeWeeks(member, (adult ? 25 : 10) * 52);
+                if (i < size) party.Add(member);
+            }
+            ChildCapabilityPatches.Initialize(_context, new ChildDevelopmentManager(_context, _config, _tracker));
+            try
+            {
+                Assert.AreEqual(includeAdult, ChildCapabilityPatches.CanConfirmExpedition(party));
+            }
+            finally
+            {
+                ChildCapabilityPatches.Manager = null;
+            }
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void ExpeditionFilter_ReselectsFromTheRemainingCandidates(bool includeAdult)

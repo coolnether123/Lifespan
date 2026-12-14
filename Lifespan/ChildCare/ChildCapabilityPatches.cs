@@ -247,6 +247,9 @@ namespace Lifespan
                 if (Manager == null || !Manager.IsEnabled || __instance == null) return;
                 if (!__instance.MapScreen.activeInHierarchy && !__instance.PartySetup.activeInHierarchy) return;
 
+                // The extended selector owns Confirm and calls our rule with its actual party.
+                if (__instance.GetComponent("FourPersonPartyLogic") != null) return;
+
                 int p1Idx = __instance.currentPerson1Index;
                 int p2Idx = __instance.currentPerson2Index;
 
@@ -256,7 +259,10 @@ namespace Lifespan
                 FamilyMember m1 = (p1Idx != -1 && p1Idx < eligible.Count) ? eligible[p1Idx] : null;
                 FamilyMember m2 = (p2Idx != -1 && p2Idx < eligible.Count) ? eligible[p2Idx] : null;
                 
-                bool valid = IsPartyValid(m1, m2);
+                var party = new List<FamilyMember>(2);
+                if (m1 != null) party.Add(m1);
+                if (m2 != null) party.Add(m2);
+                bool valid = CanConfirmExpedition(party);
 
                 if (!valid)
                 {
@@ -267,23 +273,26 @@ namespace Lifespan
                 }
             }
 
-            private static bool IsPartyValid(FamilyMember m1, FamilyMember m2)
-            {
-                 if (m1 != null)
-                 {
-                     // If m1 needs a chaperone, m2 must be capable of going solo (13+).
-                     bool hasCapableEscort = (m2 != null && Manager.IsSoloExpeditionCapable(m2)); 
-                     if (!Manager.CanGoOnExpedition(m1, hasCapableEscort)) return false;
-                 }
-                 if (m2 != null)
-                 {
-                     bool hasCapableEscort = (m1 != null && Manager.IsSoloExpeditionCapable(m1));
-                     if (!Manager.CanGoOnExpedition(m2, hasCapableEscort)) return false;
-                 }
-                 return true;
-            }
         }
-        
+
+        // Four Person Expeditions binds this hook when the setup panel opens.
+        public static bool CanConfirmExpedition(IList<FamilyMember> party)
+        {
+            if (Manager == null || !Manager.IsEnabled) return true;
+
+            bool hasEscort = false;
+            foreach (var member in party)
+                if (Manager.IsSoloExpeditionCapable(member))
+                {
+                    hasEscort = true;
+                    break;
+                }
+
+            foreach (var member in party)
+                if (!Manager.CanGoOnExpedition(member, hasEscort)) return false;
+            return true;
+        }
+
         // ====================================================================
         // FLOOR SLEEPING / FATIGUE
         // ====================================================================
